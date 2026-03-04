@@ -28,17 +28,19 @@
             display: flex; justify-content: space-between; align-items: center;
             border-bottom: 1px solid var(--border); padding-bottom: 15px; margin-bottom: 25px;
         }
-        h1 { margin: 0; font-size: 1.5rem; color: var(--brand); text-transform: uppercase; }
+        h1 { margin: 0; font-size: 1.5rem; color: var(--brand); text-transform: uppercase; letter-spacing: 1px; }
         
         .layout { display: grid; grid-template-columns: 320px 1fr; gap: 25px; }
 
         .card { background: var(--card); padding: 20px; border-radius: 8px; border-top: 3px solid var(--brand); margin-bottom: 20px; }
         .lookup-card { font-size: 0.75rem; background: #181818; border-top: 1px solid var(--border); color: #aaa; }
         
-        label { display: block; font-size: 0.7rem; text-transform: uppercase; color: #888; margin-bottom: 4px; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.65rem; text-transform: uppercase; color: #888; margin-bottom: 4px; font-weight: bold; }
+        
         input, select { 
             width: 100%; background: var(--input-bg); border: 1px solid var(--border); 
-            color: white; padding: 8px; border-radius: 4px; margin-bottom: 12px;
+            color: white; padding: 8px; border-radius: 4px;
         }
         input:focus { outline: 1px solid var(--brand); border-color: var(--brand); }
 
@@ -55,6 +57,11 @@
         table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
         th { background: #252525; color: var(--brand); text-align: left; padding: 12px; }
         td { padding: 10px; border-bottom: 1px solid var(--border); }
+
+        .outlet-card {
+            border: 1px solid #333; padding: 15px; border-radius: 6px; 
+            margin-bottom: 15px; position: relative; background: #181818;
+        }
 
         @media print {
             .no-print { display: none !important; }
@@ -75,7 +82,7 @@
     <header>
         <div>
             <h1>Rating Curve Builder</h1>
-            <span style="font-size: 0.8rem; color: #666;">Daniel Kenna • Professional Engineering Tool</span>
+            <span style="font-size: 0.8rem; color: #666;">Static Analysis Tool</span>
         </div>
         <div class="no-print" style="display:flex; gap:10px;">
             <button class="btn btn-secondary" style="width: auto;" onclick="downloadCSV()">Export CSV</button>
@@ -86,8 +93,10 @@
     <div class="layout">
         <div class="no-print">
             <div class="card">
-                <label>Max Calculation Depth (m)</label>
-                <input type="number" id="maxH" value="2.0" step="0.1" oninput="calculate()">
+                <div class="input-group">
+                    <label>Max Water Depth (m)</label>
+                    <input type="number" id="maxH" value="2.0" step="0.1" oninput="calculate()">
+                </div>
                 
                 <div id="outlets-container"></div>
                 
@@ -95,9 +104,9 @@
             </div>
 
             <div class="card lookup-card">
-                <strong style="color: var(--brand)">Reference Values</strong><br>
-                <p><strong>Orifice $C_d$:</strong><br>Sharp-edged: 0.60 - 0.65<br>Short pipe: 0.80</p>
-                <p><strong>Weir $C_w$:</strong><br>Broad-crested: 1.5 - 1.7<br>Sharp-crested: 1.8 - 2.0</p>
+                <strong style="color: var(--brand)">Reference Coefficients</strong><br>
+                <p><strong>Orifice ($C_d$):</strong><br>Sharp-edged: 0.60 - 0.65<br>Short pipe: 0.80</p>
+                <p><strong>Weir ($C_w$):</strong><br>Broad-crested: 1.5 - 1.7<br>Sharp-crested: 1.8 - 2.0</p>
             </div>
         </div>
 
@@ -125,7 +134,7 @@
 <script>
     let outlets = [];
     let chart = null;
-    let globalResults = []; // Store for CSV export
+    let globalResults = [];
     const g = 9.81;
 
     function addOutlet() {
@@ -151,17 +160,32 @@
         document.getElementById('add-btn').style.display = outlets.length >= 5 ? 'none' : 'block';
         
         container.innerHTML = outlets.map((o, i) => `
-            <div style="border: 1px solid #333; padding: 10px; border-radius: 4px; margin-bottom: 10px; position: relative;">
-                <span style="font-size:0.7rem; color:var(--brand)">Outlet ${i+1}</span>
-                <button onclick="removeOutlet(${o.id})" style="position:absolute; right:5px; top:5px; background:none; border:none; color:red; cursor:pointer;">×</button>
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 5px;">
+            <div class="outlet-card">
+                <span style="font-size:0.7rem; color:var(--brand); font-weight:bold; letter-spacing:1px;">OUTLET ${i+1}</span>
+                <button onclick="removeOutlet(${o.id})" style="position:absolute; right:8px; top:8px; background:none; border:none; color:#ff5555; cursor:pointer; font-size:1.2rem;">&times;</button>
+                
+                <div style="margin-top: 10px;">
+                    <label>Outlet Type</label>
                     <select onchange="update(${o.id}, 'type', this.value)">
-                        <option value="orifice" ${o.type==='orifice'?'selected':''}>Orifice</option>
-                        <option value="weir" ${o.type==='weir'?'selected':''}>Weir</option>
+                        <option value="orifice" ${o.type==='orifice'?'selected':''}>Orifice (Pipe)</option>
+                        <option value="weir" ${o.type==='weir'?'selected':''}>Weir (Rectangular)</option>
                     </select>
-                    <input type="number" step="0.01" value="${o.invert}" oninput="update(${o.id}, 'invert', this.value)" placeholder="Invert">
-                    <input type="number" step="0.01" value="${o.param}" oninput="update(${o.id}, 'param', this.value)" placeholder="${o.type==='orifice'?'Dia (m)':'Width (m)'}">
-                    <input type="number" step="0.01" value="${o.coeff}" oninput="update(${o.id}, 'coeff', this.value)" placeholder="Coeff">
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div>
+                        <label>Invert (m)</label>
+                        <input type="number" step="0.01" value="${o.invert}" oninput="update(${o.id}, 'invert', this.value)">
+                    </div>
+                    <div>
+                        <label>${o.type==='orifice'?'Diameter (m)':'Width (m)'}</label>
+                        <input type="number" step="0.01" value="${o.param}" oninput="update(${o.id}, 'param', this.value)">
+                    </div>
+                </div>
+
+                <div>
+                    <label>${o.type==='orifice'?'Discharge Coeff (Cd)':'Weir Coeff (Cw)'}</label>
+                    <input type="number" step="0.01" value="${o.coeff}" oninput="update(${o.id}, 'coeff', this.value)">
                 </div>
             </div>
         `).join('');
@@ -176,7 +200,7 @@
         const tableBody = document.getElementById('results-table');
         const headers = document.getElementById('outlet-headers');
         tableBody.innerHTML = '';
-        headers.innerText = outlets.map((_, i) => `Q${i+1} (m³/s)`).join(' | ');
+        headers.innerText = outlets.map((_, i) => `Q${i+1}`).join(' | ');
 
         for (let h = 0; h <= maxH + 0.0001; h += maxH/steps) {
             let totalQ = 0;
@@ -210,7 +234,7 @@
     }
 
     function downloadCSV() {
-        let csv = "Depth (m),Total Q (m3/s)," + outlets.map((_, i) => `Q${i+1} (m3/s)`).join(",") + "\n";
+        let csv = "Depth (m),Total Q (m3/s)," + outlets.map((_, i) => `Q${i+1}`).join(",") + "\n";
         globalResults.forEach(row => {
             csv += `${row.depth},${row.totalQ},${row.components.join(",")}\n`;
         });
