@@ -33,7 +33,6 @@
         .layout { display: grid; grid-template-columns: 320px 1fr; gap: 25px; }
 
         .card { background: var(--card); padding: 20px; border-radius: 8px; border-top: 3px solid var(--brand); margin-bottom: 20px; }
-        .lookup-card { font-size: 0.75rem; background: #181818; border-top: 1px solid var(--border); color: #aaa; }
         
         .input-group { margin-bottom: 12px; }
         label { display: block; font-size: 0.65rem; text-transform: uppercase; color: #888; margin-bottom: 4px; font-weight: bold; }
@@ -42,7 +41,6 @@
             width: 100%; background: var(--input-bg); border: 1px solid var(--border); 
             color: white; padding: 8px; border-radius: 4px;
         }
-        input:focus { outline: 1px solid var(--brand); border-color: var(--brand); }
 
         .btn { cursor: pointer; padding: 10px; border-radius: 4px; border: none; font-weight: bold; width: 100%; margin-bottom: 10px; }
         .btn-primary { background: var(--brand); color: #121212; }
@@ -54,13 +52,33 @@
             margin-bottom: 15px; position: relative; background: #181818;
         }
 
+        .table-wrap { overflow-x: auto; background: var(--card); border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th { background: #252525; color: var(--brand); text-align: left; padding: 12px; }
+        td { padding: 10px; border-bottom: 1px solid var(--border); }
+
+        /* PRINT OPTIMIZATION */
         @media print {
             .no-print { display: none !important; }
-            body { background: white; color: black; padding: 0; }
+            body { background: white; color: black; padding: 10px; font-size: 10pt; }
             .container { max-width: 100%; }
             .layout { display: block; }
-            .card { border: 1px solid #eee; background: white; page-break-inside: avoid; }
-            canvas { max-height: 400px; }
+            .card { border: 1px solid #ccc; background: white; page-break-inside: avoid; color: black; }
+            h1 { color: black; border-bottom: 2px solid #000; }
+            
+            /* Ensure Outlet Inputs are visible and legible */
+            .outlet-card { 
+                background: white; border: 1px solid #000; color: black; 
+                margin-bottom: 10px; width: 100%; display: inline-block;
+            }
+            input, select { 
+                background: white; color: black; border: 1px solid #999; 
+                -webkit-appearance: none; appearance: none;
+            }
+            label { color: #333; }
+            th { background: #f0f0f0; color: black; border: 1px solid #000; }
+            td { border: 1px solid #ccc; }
+            canvas { max-height: 350px; }
         }
 
         @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
@@ -72,7 +90,7 @@
     <header>
         <div>
             <h1>Rating Curve Builder</h1>
-            <span style="font-size: 0.8rem; color: #666;">Static Analysis Tool</span>
+            <span style="font-size: 0.8rem; color: #666;">Hydraulic Analysis Report</span>
         </div>
         <div class="no-print" style="display:flex; gap:10px;">
             <button class="btn btn-secondary" style="width: auto;" onclick="downloadCSV()">Export CSV</button>
@@ -81,7 +99,7 @@
     </header>
 
     <div class="layout">
-        <div class="no-print">
+        <div class="input-panel">
             <div class="card">
                 <div class="input-group">
                     <label>Max Water Depth (m)</label>
@@ -90,13 +108,7 @@
                 
                 <div id="outlets-container"></div>
                 
-                <button id="add-btn" class="btn btn-outline" onclick="addOutlet()">+ Add Outlet</button>
-            </div>
-
-            <div class="card lookup-card">
-                <strong style="color: var(--brand)">Reference Coefficients</strong><br>
-                <p><strong>Orifice ($C_d$):</strong><br>Sharp-edged: 0.60 - 0.65<br>Short pipe: 0.80</p>
-                <p><strong>Weir ($C_w$):</strong><br>Broad-crested: 1.5 - 1.7<br>Sharp-crested: 1.8 - 2.0</p>
+                <button id="add-btn" class="btn btn-outline no-print" onclick="addOutlet()">+ Add Outlet</button>
             </div>
         </div>
 
@@ -127,7 +139,6 @@
     let globalResults = [];
     const g = 9.81;
 
-    // Fixed: Only rebuild the UI when an outlet is added or removed
     function addOutlet() {
         if (outlets.length >= 5) return;
         outlets.push({ id: Date.now(), type: 'orifice', invert: 0, param: 0.3, coeff: 0.62 });
@@ -141,13 +152,12 @@
         calculate();
     }
 
-    // Fixed: Update data without rebuilding HTML to preserve focus
     function updateVal(id, key, val) {
         const o = outlets.find(x => x.id === id);
         if (key === 'type') {
             o.type = val;
             o.coeff = (val === 'weir') ? 1.6 : 0.62;
-            rebuildUI(); // Type change needs label update
+            rebuildUI(); 
         } else {
             o[key] = parseFloat(val) || 0;
         }
@@ -159,31 +169,31 @@
         document.getElementById('add-btn').style.display = outlets.length >= 5 ? 'none' : 'block';
         
         container.innerHTML = outlets.map((o, i) => `
-            <div class="outlet-card" data-id="${o.id}">
+            <div class="outlet-card">
                 <span style="font-size:0.7rem; color:var(--brand); font-weight:bold;">OUTLET ${i+1}</span>
-                <button onclick="removeOutlet(${o.id})" style="position:absolute; right:8px; top:8px; background:none; border:none; color:#ff5555; cursor:pointer;">&times;</button>
+                <button class="no-print" onclick="removeOutlet(${o.id})" style="position:absolute; right:8px; top:8px; background:none; border:none; color:#ff5555; cursor:pointer;">&times;</button>
                 
-                <div style="margin-top: 10px;">
+                <div style="margin-top: 5px;">
                     <label>Type</label>
                     <select onchange="updateVal(${o.id}, 'type', this.value)">
-                        <option value="orifice" ${o.type==='orifice'?'selected':''}>Orifice (Pipe)</option>
-                        <option value="weir" ${o.type==='weir'?'selected':''}>Weir (Rectangular)</option>
+                        <option value="orifice" ${o.type==='orifice'?'selected':''}>Orifice</option>
+                        <option value="weir" ${o.type==='weir'?'selected':''}>Weir</option>
                     </select>
                 </div>
 
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top:5px;">
                     <div>
                         <label>Invert (m)</label>
                         <input type="number" step="0.01" value="${o.invert}" oninput="updateVal(${o.id}, 'invert', this.value)">
                     </div>
                     <div>
-                        <label>${o.type==='orifice'?'Diameter (m)':'Width (m)'}</label>
+                        <label>${o.type==='orifice'?'Dia (m)':'Width (m)'}</label>
                         <input type="number" step="0.01" value="${o.param}" oninput="updateVal(${o.id}, 'param', this.value)">
                     </div>
                 </div>
 
-                <div>
-                    <label>${o.type==='orifice'?'Coeff (Cd)':'Coeff (Cw)'}</label>
+                <div style="margin-top:5px;">
+                    <label>Coeff (C)</label>
                     <input type="number" step="0.01" value="${o.coeff}" oninput="updateVal(${o.id}, 'coeff', this.value)">
                 </div>
             </div>
@@ -254,7 +264,7 @@
                     data: data,
                     borderColor: '#bada55',
                     borderWidth: 3,
-                    pointRadius: 3,
+                    pointRadius: 2,
                     fill: false,
                     tension: 0.1
                 }]
